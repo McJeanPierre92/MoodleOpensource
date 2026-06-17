@@ -1,0 +1,1075 @@
+// ============================================================
+// PRISMA SCHEMA - Moodle OpenSource LMS Multi-tenant v1.0
+// ============================================================
+// Ver plan pla-lms.md sección 2 para detalles de cada modelo.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum OrgRole {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  TEACHER
+  TEACHER_ASSISTANT
+  STUDENT
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  SUSPENDED
+  COMPLETED
+  DROPPED
+}
+
+enum EnrollmentRole {
+  TEACHER
+  TEACHER_ASSISTANT
+  STUDENT
+  OBSERVER
+}
+
+enum CourseFormat {
+  TOPICS
+  WEEKS
+  SOCIAL
+}
+
+enum ActivityType {
+  ASSIGNMENT
+  QUIZ
+  LESSON
+  FORUM
+  RESOURCE_FILE
+  RESOURCE_URL
+  RESOURCE_PAGE
+  RESOURCE_FOLDER
+  LABEL
+  SCORM
+  LTI
+}
+
+enum ActivityCompletionMode {
+  NONE
+  MANUAL
+  AUTOMATIC
+}
+
+enum QuizGradingMethod {
+  HIGHEST_GRADE
+  AVERAGE_GRADE
+  FIRST_ATTEMPT
+  LAST_ATTEMPT
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  SHORT_ANSWER
+  ESSAY
+  MATCHING
+  NUMERICAL
+  CALCULATED
+  DRAG_DROP
+  FILL_IN_BLANKS
+}
+
+enum ResourceType {
+  FILE
+  URL
+  PAGE
+  FOLDER
+}
+
+enum ForumType {
+  NEWS
+  GENERAL
+  Q_AND_A
+  SINGLE_DISCUSSION
+}
+
+enum SubmissionStatus {
+  DRAFT
+  SUBMITTED
+  GRADED
+  RETURNED
+}
+
+enum GradeAggregation {
+  MEAN
+  WEIGHTED_MEAN
+  SUM
+  MIN
+  MAX
+  MODE
+  NATURAL
+}
+
+enum GradeType {
+  POINTS
+  SCALE
+  PASS_FAIL
+  NONE
+}
+
+enum NotificationType {
+  INFO
+  WARNING
+  ASSIGNMENT_DUE
+  GRADE_POSTED
+  FORUM_REPLY
+  ENROLLMENT
+  COURSE_START
+  SYSTEM
+}
+
+enum ScormStatus {
+  NOT_ATTEMPTED
+  INCOMPLETE
+  COMPLETED
+  PASSED
+  FAILED
+}
+
+// ============================================================
+// MULTI-TENANT
+// ============================================================
+
+model Organization {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  domain      String?
+  settings    Json     @default("{}")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  memberships        OrganizationMembership[]
+  categories         CourseCategory[]
+  courses            Course[]
+  questionCategories QuestionCategory[]
+  permissions        Permission[]
+  roles              Role[]
+  auditLogs          AuditLog[]
+  notifications      Notification[]
+  academicPeriods    AcademicPeriod[]
+  ltiTools           LtiTool[]
+  scales             Scale[]
+
+  @@index([slug])
+}
+
+model OrganizationMembership {
+  id             String     @id @default(uuid())
+  userId         String
+  organizationId String
+  role           OrgRole    @default(STUDENT)
+  isActive       Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+}
+
+// ============================================================
+// RBAC - PERMISOS GRANULARES
+// ============================================================
+
+model Permission {
+  id             String   @id @default(uuid())
+  organizationId String
+  codename       String
+  description    String?
+  createdAt      DateTime @default(now())
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rolePermissions RolePermission[]
+
+  @@unique([organizationId, codename])
+  @@index([organizationId])
+}
+
+model Role {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  isSystem       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  id        String   @id @default(uuid())
+  userId    String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+}
+
+// ============================================================
+// USUARIOS
+// ============================================================
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  avatarUrl    String?
+  phone        String?
+  status       UserStatus @default(ACTIVE)
+  lastLoginAt  DateTime?
+  deletedAt    DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  memberships          OrganizationMembership[]
+  userRoles            UserRole[]
+  enrollments          Enrollment[]
+  submissions          AssignmentSubmission[]
+  submissionGraded     AssignmentSubmission[]       @relation("Grader")
+  quizAttempts         QuizAttempt[]
+  quizResponsesGrader  QuizResponse[]               @relation("QuizResponseGrader")
+  lessonAttempts       LessonAttempt[]
+  forumDiscussions     ForumDiscussion[]
+  forumPosts           ForumPost[]
+  forumSubscriptions   ForumSubscription[]
+  grades               Grade[]
+  gradeOverrides       Grade[]                     @relation("GradeOverrider")
+  gradesGrader         Grade[]                     @relation("GradeGrader")
+  notifications        Notification[]
+  auditLogs            AuditLog[]
+  uploadedFiles        File[]
+  scormTracking        ScormTrackingData[]
+  activityCompletions  ActivityCompletion[]
+  groupMembers         GroupMember[]
+
+  @@index([email])
+  @@index([status])
+}
+
+// ============================================================
+// CURSOS - CATEGORÍAS
+// ============================================================
+
+model CourseCategory {
+  id             String    @id @default(uuid())
+  organizationId String
+  name           String
+  description    String?
+  parentId       String?
+  position       Int       @default(0)
+  isVisible      Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent       CourseCategory?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children     CourseCategory[] @relation("CategoryHierarchy")
+  courses      Course[]
+
+  @@index([organizationId])
+  @@index([parentId])
+}
+
+model Course {
+  id               String       @id @default(uuid())
+  organizationId   String
+  categoryId       String
+  academicPeriodId String?
+  fullName         String
+  shortName        String
+  summary          String?
+  format           CourseFormat @default(TOPICS)
+  startDate        DateTime?
+  endDate          DateTime?
+  enrollmentStart  DateTime?
+  enrollmentEnd    DateTime?
+  maxStudents      Int?
+  isVisible        Boolean      @default(true)
+  settings         Json         @default("{}")
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  category        CourseCategory  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  academicPeriod  AcademicPeriod? @relation(fields: [academicPeriodId], references: [id], onDelete: SetNull)
+  sections        CourseSection[]
+  enrollments     Enrollment[]
+  activities      Activity[]
+  gradeCategories GradeCategory[]
+  gradeItems      GradeItem[]
+  groups          Group[]
+  groupings       Grouping[]
+  questionCategories QuestionCategory[]
+
+  @@unique([organizationId, shortName])
+  @@index([organizationId])
+  @@index([categoryId])
+  @@index([isVisible])
+  @@index([academicPeriodId])
+}
+
+model AcademicPeriod {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  startDate      DateTime
+  endDate        DateTime
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  courses      Course[]
+
+  @@index([organizationId])
+}
+
+// ============================================================
+// MATRICULACIÓN
+// ============================================================
+
+model Enrollment {
+  id          String           @id @default(uuid())
+  userId      String
+  courseId    String
+  role        EnrollmentRole   @default(STUDENT)
+  status      EnrollmentStatus @default(ACTIVE)
+  enrolledAt  DateTime         @default(now())
+  completedAt DateTime?
+  droppedAt   DateTime?
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  groupMembers GroupMember[]
+
+  @@unique([userId, courseId])
+  @@index([courseId])
+  @@index([status])
+  @@index([userId, status])
+}
+
+// ============================================================
+// GRUPOS Y AGRUPAMIENTOS
+// ============================================================
+
+model Group {
+  id          String   @id @default(uuid())
+  courseId    String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  course    Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  members   GroupMember[]
+  groupings GroupingGroup[]
+
+  @@index([courseId])
+}
+
+model GroupMember {
+  id           String  @id @default(uuid())
+  groupId      String
+  userId       String
+  enrollmentId String?
+
+  group      Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enrollment Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+
+  @@unique([groupId, userId])
+  @@index([enrollmentId])
+}
+
+model Grouping {
+  id          String   @id @default(uuid())
+  courseId    String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  course Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  groups GroupingGroup[]
+
+  @@index([courseId])
+}
+
+model GroupingGroup {
+  groupingId String
+  groupId    String
+
+  grouping Grouping @relation(fields: [groupingId], references: [id], onDelete: Cascade)
+  group    Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([groupingId, groupId])
+}
+
+// ============================================================
+// SECCIONES DEL CURSO
+// ============================================================
+
+model CourseSection {
+  id        String   @id @default(uuid())
+  courseId  String
+  title     String
+  summary   String?
+  position  Int      @default(0)
+  isVisible Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  course     Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@index([courseId])
+}
+
+// ============================================================
+// ACTIVIDADES (TABLA BASE)
+// ============================================================
+
+model Activity {
+  id               String                 @id @default(uuid())
+  courseId         String
+  sectionId        String
+  type             ActivityType
+  title            String
+  description      String?
+  position         Int                    @default(0)
+  isVisible        Boolean                @default(true)
+  availabilityFrom DateTime?
+  availabilityTo   DateTime?
+  completionMode   ActivityCompletionMode @default(NONE)
+  completionDate   DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  course    Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  section   CourseSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  assignment    Assignment?
+  quiz          Quiz?
+  lesson        Lesson?
+  forum         Forum?
+  resource      Resource?
+  scormActivity ScormActivity?
+  gradeItems    GradeItem[]
+  completions   ActivityCompletion[]
+
+  @@index([courseId])
+  @@index([sectionId])
+  @@index([type])
+}
+
+model ActivityCompletion {
+  id          String   @id @default(uuid())
+  activityId  String
+  userId      String
+  completedAt DateTime @default(now())
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([activityId, userId])
+}
+
+// ============================================================
+// RECURSOS
+// ============================================================
+
+model Resource {
+  id           String       @id @default(uuid())
+  activityId   String       @unique
+  resourceType ResourceType
+  content      String?
+  fileId       String?
+  displayMode  String?
+
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  file     File?    @relation(fields: [fileId], references: [id], onDelete: SetNull)
+}
+
+// ============================================================
+// ARCHIVOS (METADATA)
+// ============================================================
+
+model File {
+  id           String   @id @default(uuid())
+  bucket       String   @default("lms-files")
+  objectPath   String
+  originalName String
+  mimeType     String
+  sizeBytes    BigInt
+  uploadedById String
+  isPublic     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  uploadedBy      User             @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  resources       Resource[]
+  submissionFiles SubmissionFile[]
+  scormPackages   ScormActivity[]  @relation("ScormPackage")
+
+  @@index([bucket, objectPath])
+  @@index([uploadedById])
+}
+
+// ============================================================
+// TAREAS (ASSIGNMENTS)
+// ============================================================
+
+model Assignment {
+  id                   String    @id @default(uuid())
+  activityId           String    @unique
+  dueDate              DateTime
+  cutOffDate           DateTime?
+  allowLateSubmissions Boolean   @default(false)
+  maxGrade             Float     @default(10.0)
+  gradeType            GradeType @default(POINTS)
+  scaleId              String?
+  submissionTypes      Json      @default("[\"file\"]")
+  maxFiles             Int       @default(5)
+  maxFileSizeMb        Int       @default(50)
+  rubric               Json?
+  instructions         String?
+
+  activity    Activity               @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  submissions AssignmentSubmission[]
+}
+
+model AssignmentSubmission {
+  id            String           @id @default(uuid())
+  assignmentId  String
+  userId        String
+  status        SubmissionStatus @default(DRAFT)
+  contentText   String?
+  submittedAt   DateTime?
+  gradedAt      DateTime?
+  grade         Float?
+  feedback      String?
+  feedbackFiles Json?
+  graderId      String?
+
+  assignment Assignment         @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grader     User?              @relation("Grader", fields: [graderId], references: [id], onDelete: SetNull)
+  files      SubmissionFile[]
+
+  @@unique([assignmentId, userId])
+  @@index([assignmentId])
+  @@index([userId])
+  @@index([status])
+}
+
+model SubmissionFile {
+  id           String @id @default(uuid())
+  submissionId String
+  fileId       String
+
+  submission AssignmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  file       File                 @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, fileId])
+}
+
+// ============================================================
+// ESCALAS DE CALIFICACIÓN
+// ============================================================
+
+model Scale {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  levels         Json
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+// ============================================================
+// CUESTIONARIOS (QUIZZES)
+// ============================================================
+
+model Quiz {
+  id               String            @id @default(uuid())
+  activityId       String            @unique
+  timeLimitMinutes Int?
+  maxAttempts      Int               @default(1)
+  shuffleQuestions Boolean           @default(false)
+  shuffleAnswers   Boolean           @default(false)
+  gradingMethod    QuizGradingMethod @default(HIGHEST_GRADE)
+  requirePassword  String?
+  openQuizFrom     DateTime?
+  closeQuizAt      DateTime?
+  reviewOptions    Json              @default("{}")
+
+  activity      Activity       @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  quizQuestions QuizQuestion[]
+  attempts      QuizAttempt[]
+}
+
+model QuestionCategory {
+  id             String   @id @default(uuid())
+  organizationId String
+  courseId       String?
+  parentId       String?
+  name           String
+  description    String?
+  createdAt      DateTime @default(now())
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  course       Course?            @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  parent       QuestionCategory?  @relation("QCatHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children     QuestionCategory[] @relation("QCatHierarchy")
+  questions    Question[]
+
+  @@index([organizationId])
+  @@index([courseId])
+}
+
+model Question {
+  id            String       @id @default(uuid())
+  categoryId    String
+  type          QuestionType
+  title         String?
+  questionText  String
+  defaultPoints Float        @default(1.0)
+  config        Json         @default("{}")
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  category      QuestionCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  options       QuestionOption[]
+  quizQuestions QuizQuestion[]
+  quizResponses QuizResponse[]
+
+  @@index([categoryId])
+  @@index([type])
+}
+
+model QuestionOption {
+  id         String  @id @default(uuid())
+  questionId String
+  text       String
+  isCorrect  Boolean @default(false)
+  feedback   String?
+  position   Int     @default(0)
+  value      Float?
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
+}
+
+model QuizQuestion {
+  id         String  @id @default(uuid())
+  quizId     String
+  questionId String
+  position   Int     @default(0)
+  points     Float?
+
+  quiz     Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([quizId, questionId])
+}
+
+model QuizAttempt {
+  id            String    @id @default(uuid())
+  quizId        String
+  userId        String
+  attemptNumber Int
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+  totalScore    Float?
+  status        String    @default("IN_PROGRESS")
+  timeSpentSec  Int?
+
+  quiz      Quiz           @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  responses QuizResponse[]
+
+  @@unique([quizId, userId, attemptNumber])
+  @@index([quizId])
+  @@index([userId])
+}
+
+model QuizResponse {
+  id           String    @id @default(uuid())
+  attemptId    String
+  questionId   String
+  responseData Json
+  score        Float?
+  isCorrect    Boolean?
+  gradedAt     DateTime?
+  graderId     String?
+  feedback     String?
+
+  attempt  QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question    @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  grader   User?       @relation("QuizResponseGrader", fields: [graderId], references: [id], onDelete: SetNull)
+
+  @@unique([attemptId, questionId])
+}
+
+// ============================================================
+// LECCIONES (LESSONS)
+// ============================================================
+
+model Lesson {
+  id           String  @id @default(uuid())
+  activityId   String  @unique
+  allowRetake  Boolean @default(true)
+  maxAttempts  Int     @default(1)
+  passingScore Float?
+  showProgress Boolean @default(true)
+
+  activity Activity        @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  pages    LessonPage[]
+  attempts LessonAttempt[]
+}
+
+model LessonPage {
+  id       String @id @default(uuid())
+  lessonId String
+  title    String
+  content  String
+  position Int    @default(0)
+  pageType String @default("CONTENT")
+
+  lesson          Lesson             @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  answers         LessonPageAnswer[]
+  jumpedToBy      LessonPageAnswer[] @relation("LessonJumps")
+
+  @@index([lessonId])
+}
+
+model LessonPageAnswer {
+  id           String  @id @default(uuid())
+  pageId       String
+  answerText   String
+  score        Float   @default(0)
+  feedback     String?
+  jumpToPageId String?
+
+  page   LessonPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  jumpTo LessonPage? @relation("LessonJumps", fields: [jumpToPageId], references: [id], onDelete: SetNull)
+
+  @@index([pageId])
+}
+
+model LessonAttempt {
+  id          String    @id @default(uuid())
+  lessonId    String
+  userId      String
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  score       Float?
+  passed      Boolean?
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([lessonId, userId])
+}
+
+// ============================================================
+// FOROS
+// ============================================================
+
+model Forum {
+  id              String    @id @default(uuid())
+  activityId      String    @unique
+  forumType       ForumType @default(GENERAL)
+  allowAnonymous  Boolean   @default(false)
+  requireApproval Boolean   @default(false)
+  maxAttachmentMb Int       @default(10)
+
+  activity      Activity            @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  discussions   ForumDiscussion[]
+  subscriptions ForumSubscription[]
+}
+
+model ForumDiscussion {
+  id        String   @id @default(uuid())
+  forumId   String
+  userId    String
+  title     String
+  isPinned  Boolean  @default(false)
+  isLocked  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  forum Forum           @relation(fields: [forumId], references: [id], onDelete: Cascade)
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  posts ForumPost[]
+
+  @@index([forumId])
+}
+
+model ForumPost {
+  id           String   @id @default(uuid())
+  discussionId String
+  userId       String
+  parentId     String?
+  content      String
+  isApproved   Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  discussion ForumDiscussion @relation(fields: [discussionId], references: [id], onDelete: Cascade)
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent     ForumPost?      @relation("PostReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies    ForumPost[]     @relation("PostReplies")
+
+  @@index([discussionId])
+  @@index([parentId])
+}
+
+model ForumSubscription {
+  id      String @id @default(uuid())
+  forumId String
+  userId  String
+
+  forum Forum @relation(fields: [forumId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([forumId, userId])
+}
+
+// ============================================================
+// SCORM / LTI
+// ============================================================
+
+model ScormActivity {
+  id            String  @id @default(uuid())
+  activityId    String  @unique
+  packageFileId String
+  version       String  @default("SCORM_1.2")
+  autoCommit    Boolean @default(false)
+  forceCommit   Boolean @default(false)
+  masterScore   Boolean @default(true)
+
+  activity    Activity    @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  packageFile File        @relation("ScormPackage", fields: [packageFileId], references: [id], onDelete: Restrict)
+  scos        ScormSco[]
+}
+
+model ScormSco {
+  id              String  @id @default(uuid())
+  scormActivityId String
+  identifier      String
+  title           String
+  scoType         String
+  launchUrl       String
+  parentId        String?
+  position        Int     @default(0)
+
+  scormActivity ScormActivity      @relation(fields: [scormActivityId], references: [id], onDelete: Cascade)
+  parent        ScormSco?          @relation("ScoHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children      ScormSco[]         @relation("ScoHierarchy")
+  trackingData  ScormTrackingData[]
+
+  @@index([scormActivityId])
+}
+
+model ScormTrackingData {
+  id               String      @id @default(uuid())
+  scoId            String
+  userId           String
+  completionStatus ScormStatus @default(NOT_ATTEMPTED)
+  scoreRaw         Float?
+  scoreMin         Float?
+  scoreMax         Float?
+  totalTimeSec     Int?
+  suspendData      String?
+  lastAccessedAt   DateTime    @default(now())
+
+  sco  ScormSco @relation(fields: [scoId], references: [id], onDelete: Cascade)
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([scoId, userId])
+}
+
+model LtiTool {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  launchUrl      String
+  consumerKey    String
+  consumerSecret String
+  customParams   Json     @default("{}")
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+// GRADEBOOK
+// ============================================================
+
+model GradeCategory {
+  id          String           @id @default(uuid())
+  courseId    String
+  parentId    String?
+  name        String
+  weight      Float            @default(1.0)
+  aggregation GradeAggregation @default(WEIGHTED_MEAN)
+  dropLowest  Int              @default(0)
+  position    Int              @default(0)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  course   Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  parent   GradeCategory?   @relation("GradeCatHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children GradeCategory[]  @relation("GradeCatHierarchy")
+  items    GradeItem[]
+
+  @@index([courseId])
+  @@index([parentId])
+}
+
+model GradeItem {
+  id          String           @id @default(uuid())
+  courseId    String
+  categoryId  String?
+  activityId  String?
+  name        String
+  maxGrade    Float            @default(10.0)
+  weight      Float            @default(1.0)
+  aggregation GradeAggregation @default(NATURAL)
+  isHidden    Boolean          @default(false)
+  isLocked    Boolean          @default(false)
+  position    Int              @default(0)
+  scaleId     String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  course   Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  category GradeCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  activity Activity?      @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  grades   Grade[]
+
+  @@index([courseId])
+  @@index([categoryId])
+  @@index([activityId])
+}
+
+model Grade {
+  id           String    @id @default(uuid())
+  gradeItemId  String
+  userId       String
+  rawGrade     Float?
+  finalGrade   Float?
+  feedback     String?
+  gradedAt     DateTime  @default(now())
+  graderId     String?
+  isOverridden Boolean   @default(false)
+  overriddenBy String?
+  overriddenAt DateTime?
+  lockedAt     DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  gradeItem GradeItem @relation(fields: [gradeItemId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grader    User?     @relation("GradeGrader", fields: [graderId], references: [id], onDelete: SetNull)
+  overrider User?     @relation("GradeOverrider", fields: [overriddenBy], references: [id], onDelete: SetNull)
+
+  @@unique([gradeItemId, userId])
+  @@index([userId])
+  @@index([gradeItemId])
+}
+
+// ============================================================
+// NOTIFICACIONES
+// ============================================================
+
+model Notification {
+  id             String           @id @default(uuid())
+  organizationId String
+  userId         String
+  title          String
+  body           String
+  type           NotificationType @default(INFO)
+  isRead         Boolean          @default(false)
+  isEmailSent    Boolean          @default(false)
+  link           String?
+  metadata       Json             @default("{}")
+  createdAt      DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([organizationId])
+  @@index([createdAt])
+}
+
+// ============================================================
+// AUDITORÍA (TRAZABILIDAD CES)
+// ============================================================
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  organizationId String
+  userId         String?
+  action         String
+  entityType     String
+  entityId       String
+  oldValues      Json?
+  newValues      Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@index([userId])
+}

@@ -1,0 +1,236 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ═══════════════════════════════════════════════════════════
+   Moodle OpenSource — Premium Dark Purple Design System
+   ═══════════════════════════════════════════════════════════ */
+
+:root {
+  /* Default Light Theme - Clean Violet/Slate Pastel */
+  --bg-base:        #ffffff;
+  --bg-subtle:      #fbfbfe;
+  --bg-muted:       #f3f0ff;
+  --border:         #e9e4ff;
+  --text-primary:   #0f0e26;
+  --text-secondary: #3f3c64;
+  --text-muted:     #8885b2;
+
+  --primary-500:    #7c3aed;   /* Violeta */
+  --primary-600:    #6d28d9;
+  --primary-700:    #5b21b6;
+  --primary-50:     #f5f3ff;
+  --primary-100:    #ede9fe;
+
+  --accent-500:     #db2777;   /* Rosa/Magenta */
+  --accent-600:     #be185d;
+  --accent-50:      #fdf2f8;
+
+  --success-500:    #10b981;
+  --warning-500:    #f59e0b;
+  --error-500:      #ef4444;
+  --info-500:       #06b6d4;
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md:   0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  --shadow-lg:   0 10px 15px -3px rgba(0, 0, 0, 0.05);
+  --shadow-premium: 0 4px 20px -2px rgba(124, 58, 237, 0.08);
+
+  /* Auxiliares */
+  --primary-200: #ddd6fe;
+  --primary-300: #c084fc;
+  --primary-400: #a78bfa;
+  --primary-800: #4c1d95;
+  --primary-900: #2e1065;
+  --accent-100: #fbcfe8;
+  --accent-300: #f472b6;
+  --accent-700: #9d174d;
+  --success-50:  #f0fdf4;
+  --warning-50:  #fffbeb;
+  --error-50:    #fef2f2;
+  --info-50:     #ecfeff;
+}
+
+[data-theme="dark"] {
+  /* Premium Dark Purple Theme - Figma Style */
+  --bg-subtle:      #080914;   /* Fondo de página ultra-oscuro índigo */
+  --bg-base:        #0e1124;   /* Fondo de tarjetas/paneles principal */
+  --bg-muted:       #181b37;   /* Fondo intermedio de realce */
+  --border:         #21254a;   /* Borde sutil integrado */
+  --text-primary:   #f8fafc;   /* Texto principal off-white puro */
+  --text-secondary: #cbd5e1;   /* Texto secundario de alta legibilidad */
+  --text-muted:     #7889a8;   /* Texto silenciado */
+
+  --primary-500:    #3b82f6;   /* Azul eléctrico */
+  --primary-600:    #2563eb;
+  --primary-700:    #1d4ed8;
+  --primary-50:     #0f172a;
+  --primary-100:    #1e293b;
+
+  --accent-500:     #a78bfa;   /* Púrpura brillante */
+  --accent-600:     #8b5cf6;
+  --accent-50:      #1e1b4b;
+
+  --success-500:    #10b981;   /* Esmeralda */
+  --warning-500:    #f59e0b;   /* Ámbar */
+  --error-500:      #ef4444;   /* Rojo brillante */
+  --info-500:       #06b6d4;   /* Cyan */
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.6);
+  --shadow-md:   0 10px 15px -3px rgba(0, 0, 0, 0.5);
+  --shadow-lg:   0 20px 25px -5px rgba(0, 0, 0, 0.7);
+  --shadow-premium: 0 0 25px rgba(139, 92, 246, 0.2); /* Resplandor púrpura sutil */
+
+  /* Auxiliares */
+  --primary-200: #60a5fa;
+  --primary-300: #93c5fd;
+  --primary-400: #60a5fa;
+  --primary-800: #1e3a8a;
+  --primary-900: #1e1b4b;
+  --accent-100: #ddd6fe;
+  --accent-300: #c084fc;
+  --accent-700: #6d28d9;
+  --success-50:  #064e3b;
+  --warning-50:  #78350f;
+  --error-50:    #7f1d1d;
+  --info-50:     #083344;
+}
+
+/* ── Base ── */
+@layer base {
+  * { box-sizing: border-box; }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-ui), system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-subtle);
+    color: var(--text-primary);
+    font-size: 0.9375rem;
+    line-height: 1.6;
+  }
+
+  a { color: inherit; text-decoration: none; }
+
+  button { font-family: inherit; }
+
+  ::selection {
+    background-color: var(--accent-500);
+    color: #ffffff;
+  }
+}
+
+/* ── Utilities ── */
+@layer components {
+  .skeleton {
+    @apply animate-pulse bg-bg-muted rounded;
+  }
+
+  .skeleton-text {
+    @apply skeleton h-4 w-full;
+  }
+
+  .skeleton-heading {
+    @apply skeleton h-6 w-2/3;
+  }
+
+  .skeleton-card {
+    @apply skeleton h-40 w-full rounded-lg;
+  }
+
+  .page-title {
+    @apply text-3xl font-extrabold tracking-tight text-text-primary font-sans;
+  }
+
+  .page-subtitle {
+    @apply text-sm text-text-muted mt-1 font-medium;
+  }
+
+  .section-title {
+    @apply text-lg font-bold text-text-primary tracking-tight;
+  }
+
+  .card-hover {
+    @apply transition-all duration-300 hover:shadow-lg hover:border-primary-400 hover:-translate-y-0.5;
+  }
+
+  .glass-panel {
+    @apply backdrop-blur-md border border-border shadow-sm;
+    background-color: color-mix(in srgb, var(--bg-base) 70%, transparent);
+  }
+
+  .glass-header {
+    background-color: color-mix(in srgb, var(--bg-base) 85%, transparent);
+  }
+
+  .premium-gradient-bg {
+    background: linear-gradient(135deg, var(--bg-muted) 0%, var(--bg-subtle) 100%);
+  }
+
+  .premium-gradient-text {
+    @apply bg-gradient-to-r from-cyan-400 via-primary-400 to-accent-500 bg-clip-text text-transparent;
+  }
+
+  .interactive-glow {
+    @apply transition-all duration-300 hover:shadow-[0_0_20px_rgba(139,92,246,0.15)] dark:hover:shadow-[0_0_25px_rgba(139,92,246,0.25)];
+  }
+
+  /* Color-mix utilities for opacity on custom properties */
+  .active-nav-link {
+    background-color: color-mix(in srgb, var(--accent-500) 10%, transparent);
+    color: var(--accent-500);
+    border: 1px solid color-mix(in srgb, var(--accent-500) 20%, transparent);
+  }
+
+  .badge-accent {
+    background-color: color-mix(in srgb, var(--accent-500) 12%, transparent);
+    color: var(--accent-500);
+  }
+
+  .glow-accent {
+    background-color: color-mix(in srgb, var(--accent-500) 5%, transparent);
+  }
+
+  .glow-primary {
+    background-color: color-mix(in srgb, var(--primary-500) 5%, transparent);
+  }
+}
+
+/* ── Animations ── */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.3s ease-out;
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
